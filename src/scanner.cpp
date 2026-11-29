@@ -188,7 +188,10 @@ std::wstring mach2::Scanner::GetFeatureNameFromSymbolName(std::wstring const &sy
             return match.str(1);
     }
 
-    throw std::runtime_error{ "GetFeatureNameFromSymbolName failed" };
+    // DIA searches are deliberately broad, so a result can match the search
+    // pattern without using one of the feature-name formats recognized here.
+    // Ignore those symbols instead of aborting the entire symbols scan.
+    return {};
 }
 
 void mach2::Scanner::GetFeaturesFromSymbolAtPath(std::wstring const &path, mach2::Scanner::Features &features)
@@ -245,6 +248,11 @@ void mach2::Scanner::GetFeaturesFromSymbolAtPath(std::wstring const &path, mach2
             CComBSTR raw_symbol_name;
             ThrowIfFailed(feature_symbol_hit->get_name(&raw_symbol_name));
             auto feature_name = GetFeatureNameFromSymbolName(raw_symbol_name.m_str);
+            if (feature_name.empty())
+            {
+                continue;
+            }
+
             auto& feature = features.FeaturesByName[feature_name];
 
             if (feature.Name.empty())

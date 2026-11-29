@@ -24,25 +24,52 @@
 void SymbolProcessingCallback(const std::wstring& path)
 {
     std::wstring display_text = L"Scanning: ";
-    wchar_t compact_path[MAX_PATH];
+    wchar_t compact_path[MAX_PATH]{};
 
-    CONSOLE_SCREEN_BUFFER_INFO console_info;
-    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &console_info);
+    CONSOLE_SCREEN_BUFFER_INFO console_info{};
+    auto output_handle = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!GetConsoleScreenBufferInfo(output_handle, &console_info) || console_info.dwSize.X <= 0)
+    {
+        std::wcout << display_text << path << L'\r' << std::flush;
+        return;
+    }
 
-    std::uint32_t max_chars_for_path = console_info.dwSize.X - static_cast<uint32_t>(display_text.length()) - sizeof('\r');
+    const auto console_width = static_cast<std::uint32_t>(console_info.dwSize.X);
+    const auto display_width = static_cast<std::uint32_t>(display_text.length());
+    if (console_width <= display_width + 1)
+    {
+        std::wcout << display_text << path << L'\r' << std::flush;
+        return;
+    }
+
+    const auto max_chars_for_path = std::min<std::uint32_t>(
+        static_cast<std::uint32_t>(MAX_PATH), console_width - display_width - 1);
+    if (max_chars_for_path < 4)
+    {
+        std::wcout << display_text << path << L'\r' << std::flush;
+        return;
+    }
+
     if (PathCompactPathExW(compact_path, path.c_str(), max_chars_for_path, /* dwFlags */ 0))
     {
         std::wcout << display_text << std::left << std::setw(max_chars_for_path) << compact_path << '\r' << std::flush;
+    }
+    else
+    {
+        std::wcout << display_text << path << L'\r' << std::flush;
     }
 }
 
 void ClearConsoleProgress()
 {
-    CONSOLE_SCREEN_BUFFER_INFO console_info;
-    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &console_info))
+    CONSOLE_SCREEN_BUFFER_INFO console_info{};
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &console_info) && console_info.dwSize.X > 0)
     {
-        std::uint32_t console_width = console_info.dwSize.X;
-        std::wcout << std::setw(console_width - sizeof("\r\n")) << ' ' << '\r' << std::flush;
+        const auto console_width = static_cast<std::uint32_t>(console_info.dwSize.X);
+        const auto clear_width = console_width > sizeof("\r\n")
+            ? console_width - static_cast<std::uint32_t>(sizeof("\r\n"))
+            : console_width;
+        std::wcout << std::setw(static_cast<int>(clear_width)) << ' ' << '\r' << std::flush;
     }
 }
 
@@ -51,7 +78,7 @@ void WriteFeatureMapToScreen(const mach2::Scanner::Features& features, bool omit
     std::vector<std::wstring> stage_strings{ L"Unknown", L"Always Disabled", L"Disabled By Default", L"Enabled By Default", L"Always Enabled" };
     for(const auto & stage : mach2::Scanner::FeatureStages)
     {
-        std::wcout << L"## " << stage_strings[static_cast<int>(stage)] << L":" << std::endl << std::endl;
+        std::wcout << L"## " << stage_strings[static_cast<int>(stage) + 1] << L":" << std::endl << std::endl;
 
         if (features.FeaturesByStage.count(stage) > 0)
         {
